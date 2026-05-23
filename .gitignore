@@ -1,0 +1,27 @@
+# Binaries
+/crawler
+/migrate
+*.exe
+
+# Data
+data/
+*.log
+
+# Go
+vendor/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+
+# Env
+.env
+*.local
+
+# Frontend
+web/node_modules/
+web/dist/

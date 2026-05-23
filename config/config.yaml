@@ -1,0 +1,49 @@
+crawler:
+  workers: 10
+  max_depth: 2             # 2 hops from seed keeps the crawl bounded
+  max_url_length: 2048
+  spider_trap_threshold: 500
+
+downloader:
+  page_timeout: 5s         # fail fast on slow hosts (was 10s)
+  max_redirects: 3
+  politeness_delay: 200ms  # 200 ms is polite enough for a dev crawl (was 1s)
+  user_agent: "WebCrawler/1.0"
+  dns_cache_ttl: 1h
+  robots_cache_ttl: 24h
+  max_body_size: 10485760   # 10 MB
+
+frontier:
+  num_priority_queues: 5
+  num_back_queues: 100
+  buffer_size: 10000
+  flush_interval: 30s
+  log_path: "data/frontier.log"
+
+dedup:
+  bloom_capacity: 1000000000
+  bloom_fp_rate: 0.001
+  bloom_persist_interval: 5m
+
+storage:
+  backend: "local"         # local | s3
+  html_path: "data/html"
+  lru_cache_size: 10000
+  s3_bucket: ""
+  s3_region: "us-east-1"
+
+redis:
+  addr: "localhost:6379"
+  password: ""
+  db: 0
+
+postgres:
+  dsn: "postgres://crawler:crawler@127.0.0.1:5434/webcrawler?sslmode=disable"
+
+api:
+  addr: ":8080"
+  ws_broadcast_interval: 1s
+
+logging:
+  level: "info"
+  format: "json"

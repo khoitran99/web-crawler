@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Concurrency Models: Go vs Python vs Node.js vs Java</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #222636;
+    --border: #2e3347;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --go: #00ADD8;
+    --go-dim: rgba(0,173,216,0.15);
+    --python: #FFD43B;
+    --python-dim: rgba(255,212,59,0.15);
+    --node: #68A063;
+    --node-dim: rgba(104,160,99,0.15);
+    --java: #E76F00;
+    --java-dim: rgba(231,111,0,0.15);
+    --green: #4ade80;
+    --red: #f87171;
+    --blue: #60a5fa;
+    --purple: #a78bfa;
+    --orange: #fb923c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+  header { padding: 28px 32px 0; }
+  header h1 { font-size: 1.5rem; font-weight: 700; }
+  header p { color: var(--muted); font-size: 0.875rem; margin-top: 4px; }
+
+  /* TABS */
+  .tabs { display: flex; gap: 4px; padding: 24px 32px 0; }
+  .tab {
+    padding: 10px 22px; border-radius: 8px 8px 0 0; cursor: pointer;
+    font-size: 0.875rem; font-weight: 600; border: 1px solid var(--border);
+    border-bottom: none; background: var(--surface); color: var(--muted);
+    transition: all 0.2s; user-select: none;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active-go    { background: var(--go-dim);     color: var(--go);     border-color: var(--go); }
+  .tab.active-py    { background: var(--python-dim); color: var(--python); border-color: var(--python); }
+  .tab.active-node  { background: var(--node-dim);   color: var(--node);   border-color: var(--node); }
+  .tab.active-java  { background: var(--java-dim);   color: var(--java);   border-color: var(--java); }
+
+  /* PANELS */
+  .panel { display: none; margin: 0 32px 32px; border: 1px solid var(--border); border-radius: 0 12px 12px 12px; background: var(--surface); padding: 28px; }
+  .panel.active { display: grid; grid-template-columns: 1fr 380px; gap: 28px; }
+  .panel-go.active   { border-color: var(--go); }
+  .panel-py.active   { border-color: var(--python); }
+  .panel-node.active { border-color: var(--node); }
+  .panel-java.active { border-color: var(--java); }
+
+  /* CANVAS AREA */
+  .viz { position: relative; background: var(--surface2); border-radius: 10px; border: 1px solid var(--border); overflow: hidden; min-height: 440px; }
+  canvas { display: block; }
+
+  /* SIDE PANEL */
+  .side { display: flex; flex-direction: column; gap: 16px; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    padding: 8px 16px; border-radius: 7px; border: none; cursor: pointer;
+    font-size: 0.8rem; font-weight: 600; transition: all 0.15s;
+  }
+  .btn-primary-go   { background: var(--go);     color: #000; }
+  .btn-primary-py   { background: var(--python); color: #000; }
+  .btn-primary-node { background: var(--node);   color: #fff; }
+  .btn-primary-java { background: var(--java);   color: #fff; }
+  .btn-secondary { background: var(--surface2); color: var(--muted); border: 1px solid var(--border); }
+  .btn:hover { opacity: 0.85; transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+
+  .speed-row { display: flex; align-items: center; gap: 10px; font-size: 0.8rem; color: var(--muted); }
+  input[type=range] { flex: 1; accent-color: var(--go); }
+
+  .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat-card { background: var(--surface2); border-radius: 8px; padding: 12px; border: 1px solid var(--border); }
+  .stat-label { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .stat-value { font-size: 1.4rem; font-weight: 700; margin-top: 2px; }
+
+  .step-log { background: var(--surface2); border-radius: 8px; border: 1px solid var(--border); padding: 12px; flex: 1; overflow-y: auto; max-height: 200px; }
+  .step-log h4 { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+  .log-entry { font-size: 0.78rem; padding: 3px 0; border-bottom: 1px solid var(--border); color: var(--muted); }
+  .log-entry:last-child { border-bottom: none; color: var(--text); }
+  .log-entry .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; margin-right: 6px; vertical-align: middle; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 0.75rem; color: var(--muted); }
+  .legend-box { width: 12px; height: 12px; border-radius: 3px; }
+
+  .insight-box { background: var(--surface2); border-radius: 8px; padding: 14px; border-left: 3px solid var(--go); font-size: 0.82rem; line-height: 1.6; color: var(--text); }
+  .insight-box.py   { border-color: var(--python); }
+  .insight-box.node { border-color: var(--node); }
+  .insight-box.java { border-color: var(--java); }
+  .insight-box strong { display: block; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Concurrency Models: Go vs Python vs Node.js vs Java</h1>
+  <p>Interactive simulation of how each runtime handles 100 concurrent web crawler workers</p>
+</header>
+
+<div class="tabs">
+  <div class="tab active-go"   id="tab-go"   onclick="switchTab('go')">🔵 Go — Goroutines</div>
+  <div class="tab"             id="tab-py"   onclick="switchTab('py')">🐍 Python — GIL</div>
+  <div class="tab"             id="tab-node" onclick="switchTab('node')">⚡ Node.js — Event Loop</div>
+  <div class="tab"             id="tab-java" onclick="switchTab('java')">☕ Java — OS Threads</div>
+</div>
+
+<!-- GO PANEL -->
+<div class="panel panel-go active" id="panel-go">
+  <div class="viz"><canvas id="canvas-go" width="720" height="440"></canvas></div>
+  <div class="side">
+    <div class="controls">
+      <button class="btn btn-primary-go" onclick="goSim.toggle()">▶ Play / Pause</button>
+      <button class="btn btn-secondary"  onclick="goSim.reset()">↺ Reset</button>
+    </div>
+    <div class="speed-row">
+      <span>Speed</span>
+      <input type="range" min="0.5" max="4" step="0.5" value="1.5" oninput="goSim.speed=+this.value">
+    </div>
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-label">Active Goroutines</div><div class="stat-value" id="go-stat-active" style="color:var(--go)">0</div></div>
+      <div class="stat-card"><div class="stat-label">OS Threads</div><div class="stat-value" id="go-stat-threads" style="color:var(--blue)">8</div></div>
+      <div class="stat-card"><div class="stat-label">Pages/sec</div><div class="stat-value" id="go-stat-pps" style="color:var(--green)">0</div></div>
+      <div class="stat-card"><div class="stat-label">Waiting (I/O)</div><div class="stat-value" id="go-stat-waiting" style="color:var(--purple)">0</div></div>
+    </div>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-box" style="background:var(--go)"></div>Running on thread</div>
+      <div class="legend-item"><div class="legend-box" style="background:var(--purple)"></div>Parked (I/O wait)</div>
+      <div class="legend-item"><div class="legend-box" style="background:var(--surface)"></div>Queued</div>
+      <div class="legend-item"><div class="legend-box" style="background:var(--green)"></div>Completed</div>
+    </div>
+    <div class="step-log" id="go-log"><h4>Event Log</h4></div>
+    <div class="insight-box">
+      <strong>Key Mechanism</strong>
+      Goroutines park on I/O via the <em>netpoller</em> (epoll/kqueue). The OS thread is freed immediately to run another goroutine. 100 workers use only 8 OS threads — context switches happen in userspace at ~100ns, not in the kernel.
+    </div>
+  </div>
+</div>
+
+<!-- PYTHON PANEL -->
+<div class="panel panel-py" id="panel-py">
+  <div class="viz"><canvas id="canvas-py" width="720" height="440"></canvas></div>
+  <div class="side">
+    <div class="controls">
+      <button class="btn btn-primary-py" onclick="pySim.toggle()">▶ Play / Pause</button>
+      <button class="btn btn-secondary"  onclick="pySim.reset()">↺ Reset</button>
+      <button class="btn btn-secondary"  onclick="pySim.triggerCPU()">🔥 CPU Burst</button>
+    </div>
+    <div class="speed-row">
+      <span>Speed</span>
+      <input type="range" min="0.5" max="4" step="0.5" value="1.5" oninput="pySim.speed=+this.value">
+    </div>
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-label">GIL Owner</div><div class="stat-value" id="py-stat-owner" style="color:var(--python)">—</div></div>
+      <div class="stat-card"><div class="stat-label">Threads Blocked</div><div class="stat-value" id="py-stat-blocked" style="color:var(--red)">0</div></div>
+      <div class="stat-card"><div class="stat-label">Pages/sec</div><div class="stat-value" id="py-stat-pps" style="color:var(--green)">0</div></div>
+      <div class="stat-card"><div class="stat-label">GIL Contention</div><div class="stat-value" id="py-stat-cont" style="color:var(--orange)">0%</div></div>
+    </div>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-box" style="background:var(--python)"></div>Holds GIL</div>
+      <div class="legend-item"><div class="legend-box" style="background:var(--red)"></div>Waiting for GIL</div>
+      <div class="legend-item"><div class="legend-box" style="background:var(--blue)"></div>I/O (GIL released)</div>
+      <div class="legend-item"><div class="legend-box" style="background:var(--orange)"></div>CPU burst (blocks all)</div>
+    </div>
+    <div class="step-log" id="py-log"><h4>Event Log</h4></div>
+    <div class="insight-box py">
+      <strong>Key Mechanism</strong>
+      The GIL is a mutex protecting CPython's reference-count fields. Every <code>ob_refcnt++</code> must be atomic — the GIL enforces this cheaply. Cost: only ONE thread runs Python bytecode at a time. SHA-256 of 500KB HTML holds the GIL for ~10ms, blocking all other threads.
+    </div>
+  </div>
+</div>
+
+<!-- NODE PANEL -->
+<div class="panel panel-node" id="panel-node">
+  <div class="viz"><canvas id="canvas-node" width="720" height="440"></canvas></div>
+  <div class="side">
+    <div class="controls">
+      <button class="btn btn-primary-node" onclick="nodeSim.toggle()">▶ Play / Pause</button>
+      <button class="btn btn-secondary"    onclick="nodeSim.reset()">↺ Reset</button>
+      <button class="btn btn-secondary"    onclick="nodeSim.injectCPU()">🔥 CPU Block</button>
+    </div>
+    <div class="speed-row">
+      <span>Speed</span>
+      <input type="range" min="0.5" max="4" step="0.5" value="1.5" oninput="nodeSim.speed=+this.value">
+    </div>
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-label">Loop Phase</div><div class="stat-value" id="node-stat-phase" style="color:var(--node);font-size:1rem">poll</div></div>
+      <div class="stat-card"><div class="stat-label">Queue Depth</div><div class="stat-value" id="node-stat-queue" style="color:var(--orange)">0</div></div>
+      <div class="stat-card"><div class="stat-label">Pages/sec</div><div class="stat-value" id="node-stat-pps" style="color:var(--green)">0</div></div>
+      <div class="stat-card"><div class="stat-label">Blocked (ms)</div><div class="stat-value" id="node-stat-blocked" style="color:var(--red)">0</div></div>
+    </div>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-box" style="background:var(--node)"></div>Callback running</div>
+      <div class="legend-item"><div class="legend-box" style="background:var(--orange)"></div>Queued callback</div>
+      <div class="legend-item"><div class="legend-box" style="background:var(--red)"></div>CPU block (loop frozen)</div>
+      <div class="legend-item"><div class="legend-box" style="background:var(--blue)"></div>I/O in flight (libuv)</div>
+    </div>
+    <div class="step-log" id="node-log"><h4>Event Log</h4></div>
+    <div class="insight-box node">
+      <strong>Key Mechanism</strong>
+      libuv's event loop dispatches one callback at a time on the single JS thread. A CPU-bound callback (SHA-256, HTML parse) <em>freezes the entire loop</em> — no other I/O completions are dispatched until it returns. At 400 QPS, 10ms CPU work = 4 callbacks blocked per callback processed.
+    </div>
+  </div>
+</div>
+
+<!-- JAVA PANEL -->
+<div class="panel panel-java" id="panel-java">
+  <div class="viz"><canvas id="canvas-java" width="720" height="440"></canvas></div>
+  <div class="side">
+    <div class="controls">
+      <button class="btn btn-primary-java" onclick="javaSim.toggle()">▶ Play / Pause</button>
+      <button class="btn btn-secondary"    onclick="javaSim.reset()">↺ Reset</button>
+      <button class="btn btn-secondary"    onclick="javaSim.addThreads()">+ Add 50 Threads</button>
+    </div>
+    <div class="speed-row">
+      <span>Speed</span>
+      <input type="range" min="0.5" max="4" step="0.5" value="1.5" oninput="javaSim.speed=+this.value">
+    </div>
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-label">OS Threads</div><div class="stat-value" id="java-stat-threads" style="color:var(--java)">0</div></div>
+      <div class="stat-card"><div class="stat-label">Stack Memory</div><div class="stat-value" id="java-stat-mem" style="color:var(--red)">0MB</div></div>
+      <div class="stat-card"><div class="stat-label">Pages/sec</div><div class="stat-value" id="java-stat-pps" style="color:var(--green)">0</div></div>
+      <div class="stat-card"><div class="stat-label">Context Switches/s</div><div class="stat-value" id="java-stat-ctx" style="color:var(--orange)">0</div></div>
+    </div>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-box" style="background:var(--java)"></div>Running (on CPU)</div>
+      <div class="legend-item"><div class="legend-box" style="background:var(--blue)"></div>Blocked (I/O)</div>
+      <div class="legend-item"><div class="legend-box" style="background:var(--muted)"></div>Sleeping / queued</div>
+    </div>
+    <div class="step-log" id="java-log"><h4>Event Log</h4></div>
+    <div class="insight-box java">
+      <strong>Key Mechanism</strong>
+      Each Java thread IS an OS thread with a fixed stack (default 512KB–1MB). The OS scheduler context-switches between them: saving ~100–200 CPU registers, flushing TLB entries, causing cache misses. At 1000 threads waiting on HTTP, ~99% of stack memory is wasted while threads sleep.
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── UTILITIES ──────────────────────────────────────────────────────────────
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const rand = (lo, hi) => lo + Math.random() * (hi - lo);
+const randInt = (lo, hi) => Math.floor(rand(lo, hi + 1));
+const C = {
+  go: '#00ADD8', goDim: 'rgba(0,173,216,0.2)', goText: '#00ADD8',
+  py: '#FFD43B', node: '#68A063', java: '#E76F00',
+  green: '#4ade80', red: '#f87171', blue: '#60a5fa',
+  purple: '#a78bfa', orange: '#fb923c', muted: '#64748b',
+  surface: '#222636', surface2: '#1a1d27', border: '#2e3347', text: '#e2e8f0'
+};
+
+function addLog(id, color, msg) {
+  const el = document.getElementById(id);
+  const entry = document.createElement('div');
+  entry.className = 'log-entry';
+  entry.innerHTML = `<span class="dot" style="background:${color}"></span>${msg}`;
+  el.appendChild(entry);
+  while (el.children.length > 30) el.removeChild(el.children[1]);
+  el.scrollTop = el.scrollHeight;
+}
+
+// ─── TAB SWITCHING ───────────────────────────────────────────────────────────
+function switchTab(name) {
+  ['go','py','node','java'].forEach(t => {
+    document.getElementById('tab-'+t).className = 'tab';
+    document.getElementById('panel-'+t).className = `panel panel-${t}`;
+  });
+  document.getElementById('tab-'+name).className = `tab active-${name === 'py' ? 'py' : name === 'node' ? 'node' : name === 'java' ? 'java' : 'go'}`;
+  document.getElementById('panel-'+name).className = `panel panel-${name} active`;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// GO SIMULATION  — GMP Model
+// ═══════════════════════════════════════════════════════════════════════════
+const goSim = (() => {
+  const cv = document.getElementById('canvas-go');
+  const ctx = cv.getContext('2d');
+  let running = false, raf = null, last = 0, t = 0;
+  let speed = 1.5;
+  const W = cv.width, H = cv.height;
+
+  const NUM_P = 4;          // processors (maps to GOMAXPROCS)
+  const GOROUTINES = 60;    // total goroutines in pool
+  const IO_DURATION = [60, 140]; // frames for IO wait
+  const CPU_DURATION = [8, 20];  // frames for CPU work
+
+  let goroutines = [];
+  let completedCount = 0;
+  let pagesPerSec = 0;
+  let recentCompletions = [];
+
+  // Layout
+  const PW = 158, PH = 300;
+  const PS = 8; // padding
+  const pBoxes = Array.from({length: NUM_P}, (_, i) => ({
+    x: 18 + i * (PW + 10), y: 80, w: PW, h: PH, label: `P${i}`
+  }));
+  const netpollerBox = { x: 18, y: 390, w: W - 36, h: 36 };
+
+  // Goroutine states: 'queued','running','io','done'
+  const GCOLORS = { queued: C.surface, running: C.go, io: C.purple, done: C.green };
+
+  function initGoroutines() {
+    goroutines = Array.from({length: GOROUTINES}, (_, i) => ({
+      id: i, state: 'queued',
+      p: -1,          // which processor
+      slot: -1,       // slot in run queue
+      ioTimer: 0,     // frames left in IO
+      cpuTimer: 0,
+      x: 0, y: 0, tx: 0, ty: 0, // current / target pos
+      alpha: 1, size: 10,
+      label: `G${i}`
+    }));
+    completedCount = 0;
+    recentCompletions = [];
+    pagesPerSec = 0;
+    layoutQueued();
+  }
+
+  function layoutQueued() {
+    let qi = 0;
+    goroutines.forEach(g => {
+      if (g.state !== 'queued') return;
+      const p = pBoxes[qi % NUM_P];
+      const col = Math.floor(qi / NUM_P);
+      const row = qi % 12;
+      g.tx = p.x + 6 + (col % 9) * 14;
+      g.ty = p.y + 30 + row * 18;
+      qi++;
+    });
+  }
+
+  function assignToThread(g, pIdx) {
+    g.state = 'running';
+    g.p = pIdx;
+    g.cpuTimer = randInt(...CPU_DURATION) * (1 / speed);
+    const pb = pBoxes[pIdx];
+    g.tx = pb.x + pb.w / 2 - 6;
+    g.ty = pb.y + pb.h - 30;
+    addLog('go-log', C.go, `G${g.id} scheduled on P${pIdx} — CPU work`);
+  }
+
+  function sendToIO(g) {
+    g.state = 'io';
+    g.ioTimer = randInt(...IO_DURATION) / speed;
+    // move to netpoller area
+    g.tx = rand(netpollerBox.x + 10, netpollerBox.x + netpollerBox.w - 20);
+    g.ty = netpollerBox.y + 10;
+    addLog('go-log', C.purple, `G${g.id} parked → netpoller (HTTP wait)`);
+  }
+
+  function tick(dt) {
+    t += dt * speed;
+
+    // Each P tries to pick up a queued goroutine if it has none running
+    for (let pi = 0; pi < NUM_P; pi++) {
+      const runningOnP = goroutines.filter(g => g.state === 'running' && g.p === pi);
+      if (runningOnP.length < 2) {
+        const next = goroutines.find(g => g.state === 'queued');
+        if (next) assignToThread(next, pi);
+      }
+    }
+
+    goroutines.forEach(g => {
+      // Smooth position
+      g.x = lerp(g.x || g.tx, g.tx, 0.12);
+      g.y = lerp(g.y || g.ty, g.ty, 0.12);
+
+      if (g.state === 'running') {
+        g.cpuTimer -= dt;
+        if (g.cpuTimer <= 0) {
+          if (Math.random() < 0.6) {
+            sendToIO(g);
+          } else {
+            // Done
+            g.state = 'done';
+            completedCount++;
+            recentCompletions.push(performance.now());
+            g.tx = rand(W - 60, W - 10);
+            g.ty = rand(20, H - 20);
+            addLog('go-log', C.green, `G${g.id} completed page ✓`);
+            // Recycle after delay
+            setTimeout(() => {
+              g.state = 'queued';
+              g.p = -1;
+              layoutQueued();
+            }, 800 / speed);
+          }
+        }
+      } else if (g.state === 'io') {
+        g.ioTimer -= dt;
+        if (g.ioTimer <= 0) {
+          g.state = 'queued';
+          addLog('go-log', C.go, `G${g.id} woken by netpoller → run queue`);
+          layoutQueued();
+        }
+      }
+    });
+
+    // Compute pages/sec
+    const now = performance.now();
+    recentCompletions = recentCompletions.filter(t => now - t < 2000);
+    pagesPerSec = Math.round(recentCompletions.length / 2);
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+
+    // Background
+    ctx.fillStyle = '#0f1117';
+    ctx.fillRect(0, 0, W, H);
+
+    // Title
+    ctx.fillStyle = C.go;
+    ctx.font = 'bold 13px monospace';
+    ctx.fillText('Go Runtime — GMP Model (GOMAXPROCS=4, 60 Goroutines)', 18, 22);
+
+    ctx.fillStyle = C.muted;
+    ctx.font = '11px monospace';
+    ctx.fillText('M (OS Thread)', 18, 42);
+    ctx.fillText('P (Processor + local run queue)', 100, 42);
+    ctx.fillText('G (Goroutine, ~2KB stack)', 340, 42);
+
+    // Draw OS thread rows (behind P boxes)
+    for (let i = 0; i < NUM_P; i++) {
+      const pb = pBoxes[i];
+      // Thread background
+      ctx.fillStyle = 'rgba(96,165,250,0.06)';
+      ctx.beginPath();
+      ctx.roundRect(pb.x - 2, pb.y - 2, pb.w + 4, pb.h + 4, 8);
+      ctx.fill();
+      ctx.strokeStyle = C.blue;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Thread label
+      ctx.fillStyle = C.blue;
+      ctx.font = 'bold 10px monospace';
+      ctx.fillText(`M${i} / P${i}`, pb.x + 6, pb.y - 6);
+
+      // Queue label
+      ctx.fillStyle = C.muted;
+      ctx.font = '10px monospace';
+      ctx.fillText('Local run queue →', pb.x + 6, pb.y + 20);
+    }
+
+    // Netpoller box
+    ctx.fillStyle = 'rgba(167,139,250,0.1)';
+    ctx.beginPath();
+    ctx.roundRect(netpollerBox.x, netpollerBox.y, netpollerBox.w, netpollerBox.h, 6);
+    ctx.fill();
+    ctx.strokeStyle = C.purple;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = C.purple;
+    ctx.font = 'bold 10px monospace';
+    ctx.fillText('netpoller (epoll/kqueue) — parked goroutines waiting for I/O', netpollerBox.x + 8, netpollerBox.y + 22);
+
+    // Draw goroutines
+    goroutines.forEach(g => {
+      const color = GCOLORS[g.state] || C.muted;
+      const x = g.x || g.tx, y = g.y || g.ty;
+      const sz = g.state === 'running' ? 13 : 10;
+
+      if (g.state === 'running') {
+        // Glow
+        ctx.shadowColor = C.go;
+        ctx.shadowBlur = 8;
+      }
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(x - sz/2, y - sz/2, sz, sz, 3);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      if (g.state === 'running') {
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = '#000';
+        ctx.font = 'bold 7px monospace';
+        ctx.fillText(g.id, x - 4, y + 3);
+      }
+    });
+
+    // Stats overlay
+    const active = goroutines.filter(g => g.state === 'running').length;
+    const waiting = goroutines.filter(g => g.state === 'io').length;
+    document.getElementById('go-stat-active').textContent = active;
+    document.getElementById('go-stat-waiting').textContent = waiting;
+    document.getElementById('go-stat-pps').textContent = pagesPerSec;
+  }
+
+  function loop(ts) {
+    if (!running) return;
+    const dt = Math.min((ts - last) / 16.67, 3);
+    last = ts;
+    tick(dt);
+    draw();
+    raf = requestAnimationFrame(loop);
+  }
+
+  function toggle() {
+    running = !running;
+    if (running) { last = performance.now(); raf = requestAnimationFrame(loop); }
+  }
+  function reset() {
+    running = false;
+    cancelAnimationFrame(raf);
+    initGoroutines();
+    draw();
+  }
+
+  // Init
+  initGoroutines();
+  goroutines.forEach(g => { g.x = g.tx; g.y = g.ty; });
+  draw();
+
+  return { toggle, reset, get speed() { return speed; }, set speed(v) { speed = v; } };
+})();
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PYTHON SIMULATION  — GIL
+// ═══════════════════════════════════════════════════════════════════════════
+const pySim = (() => {
+  const cv = document.getElementById('canvas-py');
+  const ctx = cv.getContext('2d');
+  let running = false, raf = null, last = 0;
+  let speed = 1.5;
+  const W = cv.width, H = cv.height;
+
+  const NUM_THREADS = 8;
+  let gilOwner = -1;
+  let cpuBurst = false;
+  let cpuBurstTimer = 0;
+  let completedCount = 0, recentComp = [], contendedFrames = 0, totalFrames = 0;
+
+  const threads = Array.from({length: NUM_THREADS}, (_, i) => ({
+    id: i,
+    state: 'waiting', // 'running-cpu','running-io','waiting','blocked'
+    timer: 0,
+    ioTimer: 0,
+    waitTimer: rand(5, 30),
+  }));
+
+  // Layout: threads in a circle around the GIL
+  const CX = 260, CY = 220, R = 160;
+  const GIL = { x: CX, y: CY, r: 48 };
+
+  function threadPos(i) {
+    const angle = (i / NUM_THREADS) * Math.PI * 2 - Math.PI / 2;
+    return { x: CX + Math.cos(angle) * R, y: CY + Math.sin(angle) * R };
+  }
+
+  function tryAcquireGIL(threadIdx) {
+    if (gilOwner === -1) {
+      gilOwner = threadIdx;
+      threads[threadIdx].state = Math.random() < 0.35 ? 'running-cpu' : 'running-io';
+      threads[threadIdx].timer = threads[threadIdx].state === 'running-cpu'
+        ? randInt(30, 80) / speed
+        : randInt(10, 20) / speed;
+      if (threads[threadIdx].state === 'running-cpu')
+        addLog('py-log', C.py, `T${threadIdx} acquired GIL — CPU work (SHA-256)`);
+      else
+        addLog('py-log', C.blue, `T${threadIdx} acquired GIL — about to do I/O`);
+      return true;
+    }
+    return false;
+  }
+
+  function releaseGIL(threadIdx, reason) {
+    gilOwner = -1;
+    addLog('py-log', C.muted, `T${threadIdx} released GIL (${reason})`);
+  }
+
+  function triggerCPU() {
+    if (gilOwner !== -1) {
+      threads[gilOwner].state = 'running-cpu';
+      threads[gilOwner].timer = 200 / speed;
+      cpuBurst = true;
+      cpuBurstTimer = 200 / speed;
+      addLog('py-log', C.orange, `🔥 CPU burst on T${gilOwner} — GIL held for ${Math.round(200/speed/60*1000)}ms`);
+    }
+  }
+
+  function tick(dt) {
+    totalFrames++;
+    if (gilOwner !== -1) contendedFrames++;
+
+    threads.forEach((t, i) => {
+      if (t.state === 'running-cpu' || t.state === 'running-io') {
+        t.timer -= dt * speed;
+        if (t.timer <= 0) {
+          if (t.state === 'running-io') {
+            // GIL released for IO, do IO, come back
+            releaseGIL(i, 'I/O release');
+            t.state = 'io-pending';
+            t.ioTimer = randInt(40, 100) / speed;
+          } else {
+            releaseGIL(i, 'CPU done');
+            completedCount++;
+            recentComp.push(performance.now());
+            t.state = 'waiting';
+            t.waitTimer = randInt(5, 20) / speed;
+          }
+        }
+      } else if (t.state === 'io-pending') {
+        t.ioTimer -= dt * speed;
+        if (t.ioTimer <= 0) {
+          t.state = 'waiting';
+          t.waitTimer = randInt(2, 8) / speed;
+          addLog('py-log', C.blue, `T${i} I/O complete — waiting to re-acquire GIL`);
+        }
+      } else if (t.state === 'waiting') {
+        t.waitTimer -= dt * speed;
+        if (t.waitTimer <= 0) tryAcquireGIL(i);
+      }
+    });
+
+    if (cpuBurst) {
+      cpuBurstTimer -= dt * speed;
+      if (cpuBurstTimer <= 0) cpuBurst = false;
+    }
+
+    recentComp = recentComp.filter(tt => performance.now() - tt < 2000);
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#0f1117';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = C.py;
+    ctx.font = 'bold 13px monospace';
+    ctx.fillText('CPython — Global Interpreter Lock (GIL)', 18, 22);
+
+    // Lines from threads to GIL
+    threads.forEach((t, i) => {
+      const pos = threadPos(i);
+      const isOwner = gilOwner === i;
+      ctx.strokeStyle = isOwner ? (t.state === 'running-cpu' ? C.py : C.blue) : C.border;
+      ctx.lineWidth = isOwner ? 2.5 : 1;
+      ctx.setLineDash(isOwner ? [] : [4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y);
+      ctx.lineTo(CX, CY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    });
+
+    // GIL circle
+    const gilColor = cpuBurst ? C.orange : gilOwner !== -1 ? C.py : '#2e3347';
+    ctx.shadowColor = gilColor;
+    ctx.shadowBlur = gilOwner !== -1 ? 20 : 6;
+    ctx.fillStyle = gilOwner !== -1 ? (cpuBurst ? 'rgba(251,146,60,0.25)' : 'rgba(255,212,59,0.2)') : C.surface;
+    ctx.beginPath();
+    ctx.arc(CX, CY, GIL.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = gilColor;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = gilColor;
+    ctx.font = 'bold 14px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('GIL', CX, CY - 6);
+    ctx.font = '10px monospace';
+    ctx.fillStyle = gilOwner !== -1 ? '#fff' : C.muted;
+    ctx.fillText(gilOwner !== -1 ? (cpuBurst ? 'CPU BURST' : `T${gilOwner} owns`) : 'free', CX, CY + 10);
+    ctx.textAlign = 'left';
+
+    // Draw threads
+    threads.forEach((t, i) => {
+      const pos = threadPos(i);
+      const isOwner = gilOwner === i;
+      let color = C.muted;
+      if (isOwner && t.state === 'running-cpu') color = cpuBurst ? C.orange : C.py;
+      else if (isOwner && t.state === 'running-io') color = C.blue;
+      else if (t.state === 'io-pending') color = C.blue;
+      else if (t.state === 'waiting') color = C.red;
+
+      ctx.fillStyle = color;
+      if (isOwner) {
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 12;
+      }
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, isOwner ? 20 : 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = '#000';
+      ctx.font = `bold ${isOwner ? 11 : 9}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillText(`T${i}`, pos.x, pos.y + 4);
+      ctx.textAlign = 'left';
+
+      // State label
+      const stateLabel = { 'running-cpu': 'CPU', 'running-io': 'I/O', 'waiting': 'wait', 'io-pending': 'I/O' };
+      ctx.fillStyle = color;
+      ctx.font = '9px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(stateLabel[t.state] || '', pos.x, pos.y + (isOwner ? 36 : 28));
+      ctx.textAlign = 'left';
+    });
+
+    // Right side: memory model
+    const MX = 540, MY = 60;
+    ctx.fillStyle = C.muted;
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText('ob_refcnt race condition', MX, MY);
+    ctx.font = '10px monospace';
+    ctx.fillStyle = C.text;
+    const lines = [
+      '// Without GIL:',
+      'Thread A: read refcnt=5',
+      'Thread B: read refcnt=5',
+      'Thread A: write refcnt=6  ← A',
+      'Thread B: write refcnt=6  ← B',
+      '// Result: 6, should be 7!',
+      '// → memory corruption',
+      '',
+      '// GIL ensures:',
+      'Only ONE thread runs',
+      'Python bytecode at once.',
+    ];
+    lines.forEach((l, i) => {
+      ctx.fillStyle = l.startsWith('//') ? C.muted : l.includes('←') ? C.red : C.text;
+      ctx.fillText(l, MX, MY + 18 + i * 14);
+    });
+
+    // Stats
+    const blocked = threads.filter(t => t.state === 'waiting').length;
+    const pps = Math.round(recentComp.length / 2);
+    const cont = Math.round((contendedFrames / Math.max(1, totalFrames)) * 100);
+    document.getElementById('py-stat-owner').textContent = gilOwner !== -1 ? `T${gilOwner}` : 'free';
+    document.getElementById('py-stat-blocked').textContent = blocked;
+    document.getElementById('py-stat-pps').textContent = pps;
+    document.getElementById('py-stat-cont').textContent = cont + '%';
+  }
+
+  function loop(ts) {
+    if (!running) return;
+    const dt = Math.min((ts - last) / 16.67, 3);
+    last = ts;
+    tick(dt);
+    draw();
+    raf = requestAnimationFrame(loop);
+  }
+
+  function toggle() {
+    running = !running;
+    if (running) { last = performance.now(); raf = requestAnimationFrame(loop); }
+  }
+  function reset() {
+    running = false;
+    cancelAnimationFrame(raf);
+    gilOwner = -1; cpuBurst = false; completedCount = 0;
+    recentComp = []; contendedFrames = 0; totalFrames = 0;
+    threads.forEach(t => { t.state = 'waiting'; t.waitTimer = rand(5, 30); });
+    draw();
+  }
+
+  threads.forEach(t => { t.x = threadPos(t.id).x; t.y = threadPos(t.id).y; });
+  draw();
+  return { toggle, reset, triggerCPU, get speed() { return speed; }, set speed(v) { speed = v; } };
+})();
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+// NODE.JS SIMULATION — Event Loop
+// ═══════════════════════════════════════════════════════════════════════════
+const nodeSim = (() => {
+  const cv = document.getElementById('canvas-node');
+  const ctx = cv.getContext('2d');
+  let running = false, raf = null, last = 0;
+  let speed = 1.5;
+  const W = cv.width, H = cv.height;
+
+  const PHASES = ['timers', 'pending\nI/O', 'idle/\nprepare', 'poll', 'check', 'close'];
+  const PHASE_COLORS = [C.orange, C.blue, C.muted, C.node, C.purple, C.red];
+  let currentPhase = 3; // start at poll
+  let phaseTimer = 0;
+  const PHASE_DURATION = 25;
+
+  let callbackQueue = [];
+  let ioInFlight = [];
+  let cpuBlocked = false;
+  let cpuBlockTimer = 0;
+  let processingCallback = null;
+  let processingTimer = 0;
+  let completedCount = 0, recentComp = [], blockedMs = 0;
+
+  // Layout
+  const CX = 220, CY = 220, R = 120;
+  const loopAngle = () => (currentPhase / PHASES.length) * Math.PI * 2 - Math.PI / 2;
+
+  function spawnIO() {
+    ioInFlight.push({ id: ioInFlight.length + completedCount, timer: rand(40, 120) / speed, x: rand(480, 680), y: rand(60, 380) });
+  }
+
+  function injectCPU() {
+    cpuBlocked = true;
+    cpuBlockTimer = 120 / speed;
+    blockedMs += 10;
+    addLog('node-log', C.red, `🔥 CPU block: SHA-256 of 500KB HTML (~10ms) — loop FROZEN`);
+  }
+
+  function tick(dt) {
+    if (cpuBlocked) {
+      cpuBlockTimer -= dt * speed;
+      if (cpuBlockTimer <= 0) {
+        cpuBlocked = false;
+        addLog('node-log', C.node, `CPU block done — resuming event loop`);
+      }
+      // IO keeps arriving even while blocked
+      ioInFlight.forEach(io => { io.timer -= dt * speed; });
+      ioInFlight = ioInFlight.filter(io => {
+        if (io.timer <= 0) {
+          callbackQueue.push({ id: io.id, color: C.blue, label: `I/O#${io.id}` });
+          addLog('node-log', C.orange, `I/O#${io.id} complete → QUEUED (loop blocked!)`);
+          return false;
+        }
+        return true;
+      });
+      return;
+    }
+
+    // Advance phase
+    phaseTimer += dt * speed;
+    if (phaseTimer >= PHASE_DURATION) {
+      phaseTimer = 0;
+      currentPhase = (currentPhase + 1) % PHASES.length;
+      document.getElementById('node-stat-phase').textContent = PHASES[currentPhase].replace('\n', ' ');
+    }
+
+    // Spawn IO randomly
+    if (Math.random() < 0.015 * speed) spawnIO();
+
+    // Update in-flight IO
+    ioInFlight.forEach(io => { io.timer -= dt * speed; });
+    ioInFlight = ioInFlight.filter(io => {
+      if (io.timer <= 0) {
+        callbackQueue.push({ id: io.id, color: C.blue, label: `cb#${io.id}` });
+        return false;
+      }
+      return true;
+    });
+
+    // Process one callback at a time (single thread!)
+    if (!processingCallback && callbackQueue.length > 0 && currentPhase === 3) {
+      processingCallback = callbackQueue.shift();
+      processingTimer = randInt(8, 25) / speed;
+      addLog('node-log', C.node, `Processing ${processingCallback.label}`);
+    }
+    if (processingCallback) {
+      processingTimer -= dt * speed;
+      if (processingTimer <= 0) {
+        completedCount++;
+        recentComp.push(performance.now());
+        processingCallback = null;
+        // 15% chance of triggering CPU work
+        if (Math.random() < 0.15) injectCPU();
+      }
+    }
+
+    recentComp = recentComp.filter(t => performance.now() - t < 2000);
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#0f1117';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = C.node;
+    ctx.font = 'bold 13px monospace';
+    ctx.fillText('Node.js — libuv Event Loop (single JS thread)', 18, 22);
+
+    // Draw event loop circle
+    const R2 = R + 30;
+    PHASES.forEach((phase, i) => {
+      const a0 = (i / PHASES.length) * Math.PI * 2 - Math.PI / 2;
+      const a1 = ((i + 1) / PHASES.length) * Math.PI * 2 - Math.PI / 2;
+      const isActive = i === currentPhase && !cpuBlocked;
+
+      ctx.beginPath();
+      ctx.moveTo(CX, CY);
+      ctx.arc(CX, CY, R2, a0, a1);
+      ctx.closePath();
+      ctx.fillStyle = isActive ? PHASE_COLORS[i] + '44' : '#1a1d2744';
+      ctx.fill();
+      ctx.strokeStyle = isActive ? PHASE_COLORS[i] : C.border;
+      ctx.lineWidth = isActive ? 2 : 1;
+      ctx.stroke();
+
+      // Label
+      const labelR = R2 + 28;
+      const midA = (a0 + a1) / 2;
+      const lx = CX + Math.cos(midA) * labelR;
+      const ly = CY + Math.sin(midA) * labelR;
+      ctx.fillStyle = isActive ? PHASE_COLORS[i] : C.muted;
+      ctx.font = `${isActive ? 'bold ' : ''}10px monospace`;
+      ctx.textAlign = 'center';
+      const parts = phase.split('\n');
+      parts.forEach((p, pi) => ctx.fillText(p, lx, ly + pi * 12 - (parts.length - 1) * 6));
+      ctx.textAlign = 'left';
+    });
+
+    // Center: thread indicator
+    ctx.fillStyle = cpuBlocked ? C.red + '33' : C.node + '22';
+    ctx.beginPath();
+    ctx.arc(CX, CY, R - 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = cpuBlocked ? C.red : C.node;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = cpuBlocked ? C.red : C.node;
+    ctx.font = 'bold 12px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(cpuBlocked ? '🔴 FROZEN' : '🟢 JS Thread', CX, CY - 6);
+    ctx.font = '10px monospace';
+    ctx.fillStyle = C.muted;
+    ctx.fillText(cpuBlocked ? 'CPU blocking loop' : 'single-threaded', CX, CY + 10);
+    ctx.textAlign = 'left';
+
+    // Spinning arrow
+    if (!cpuBlocked) {
+      const a = loopAngle();
+      const ax = CX + Math.cos(a) * (R + 2), ay = CY + Math.sin(a) * (R + 2);
+      ctx.fillStyle = C.node;
+      ctx.shadowColor = C.node; ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(ax, ay, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+
+    // Callback queue
+    const QX = 440, QY = 60;
+    ctx.fillStyle = C.muted;
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText('Callback Queue', QX, QY);
+    ctx.font = '9px monospace';
+    ctx.fillStyle = C.muted;
+    ctx.fillText('(one processed at a time)', QX, QY + 13);
+
+    callbackQueue.slice(0, 8).forEach((cb, i) => {
+      const bx = QX + (i % 4) * 58, by = QY + 28 + Math.floor(i / 4) * 38;
+      ctx.fillStyle = cpuBlocked ? C.orange + 'cc' : cb.color + 'cc';
+      ctx.beginPath();
+      ctx.roundRect(bx, by, 50, 28, 4);
+      ctx.fill();
+      ctx.fillStyle = '#000';
+      ctx.font = 'bold 9px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(cb.label, bx + 25, by + 17);
+      ctx.textAlign = 'left';
+    });
+    if (callbackQueue.length > 8) {
+      ctx.fillStyle = C.orange;
+      ctx.font = 'bold 10px monospace';
+      ctx.fillText(`+${callbackQueue.length - 8} more...`, QX, QY + 28 + 80);
+    }
+
+    // IO in flight
+    ioInFlight.slice(0, 6).forEach(io => {
+      ctx.fillStyle = C.blue + '88';
+      ctx.beginPath();
+      ctx.arc(io.x, io.y, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#000';
+      ctx.font = 'bold 8px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(io.id % 100, io.x, io.y + 3);
+      ctx.textAlign = 'left';
+    });
+
+    // Processing indicator
+    if (processingCallback) {
+      ctx.fillStyle = C.node;
+      ctx.font = 'bold 10px monospace';
+      ctx.fillText(`▶ Processing: ${processingCallback.label}`, QX, QY + 120);
+    }
+
+    // CPU block overlay
+    if (cpuBlocked) {
+      ctx.fillStyle = 'rgba(248,113,113,0.08)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = C.red;
+      ctx.font = 'bold 18px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('⚠ EVENT LOOP BLOCKED', W / 2, H / 2 + 80);
+      ctx.font = '12px monospace';
+      ctx.fillStyle = C.orange;
+      ctx.fillText('SHA-256 running — no I/O callbacks dispatched', W / 2, H / 2 + 100);
+      ctx.textAlign = 'left';
+    }
+
+    document.getElementById('node-stat-queue').textContent = callbackQueue.length;
+    document.getElementById('node-stat-pps').textContent = Math.round(recentComp.length / 2);
+    document.getElementById('node-stat-blocked').textContent = cpuBlocked ? Math.round(cpuBlockTimer / speed / 60 * 16.67) : 0;
+  }
+
+  function loop(ts) {
+    if (!running) return;
+    const dt = Math.min((ts - last) / 16.67, 3);
+    last = ts;
+    tick(dt);
+    draw();
+    raf = requestAnimationFrame(loop);
+  }
+
+  function toggle() {
+    running = !running;
+    if (running) { last = performance.now(); raf = requestAnimationFrame(loop); }
+  }
+  function reset() {
+    running = false; cancelAnimationFrame(raf);
+    callbackQueue = []; ioInFlight = []; cpuBlocked = false;
+    processingCallback = null; completedCount = 0; recentComp = []; blockedMs = 0;
+    draw();
+  }
+
+  // Prime with some IO
+  for (let i = 0; i < 5; i++) spawnIO();
+  draw();
+  return { toggle, reset, injectCPU, get speed() { return speed; }, set speed(v) { speed = v; } };
+})();
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+// JAVA SIMULATION — OS Threads
+// ═══════════════════════════════════════════════════════════════════════════
+const javaSim = (() => {
+  const cv = document.getElementById('canvas-java');
+  const ctx = cv.getContext('2d');
+  let running = false, raf = null, last = 0;
+  let speed = 1.5;
+  const W = cv.width, H = cv.height;
+
+  let threads = [];
+  let completedCount = 0, recentComp = [];
+  let contextSwitches = 0, recentCS = [];
+  let cpuSlots = 4; // Number of actual CPU cores available
+  let targetCount = 20;
+
+  function makeThread(id) {
+    return {
+      id, state: 'sleeping', // 'running','blocked','sleeping'
+      timer: rand(10, 60) / 1.5,
+      stackMB: 1,
+      x: 0, y: 0
+    };
+  }
+
+  function initThreads(n) {
+    threads = Array.from({length: n}, (_, i) => makeThread(i));
+    completedCount = 0; recentComp = []; contextSwitches = 0; recentCS = [];
+    layoutThreads();
+  }
+
+  function layoutThreads() {
+    const cols = Math.ceil(Math.sqrt(threads.length * 1.8));
+    const TW = Math.min(36, Math.floor((W - 200) / cols) - 4);
+    const TH = TW * 3; // tall stacks
+    threads.forEach((t, i) => {
+      t.tw = TW;
+      t.th = TH;
+      const col = i % cols, row = Math.floor(i / cols);
+      t.x = 16 + col * (TW + 4);
+      t.y = 60 + row * (TH + 6);
+    });
+  }
+
+  function tick(dt) {
+    const runningThreads = threads.filter(t => t.state === 'running');
+
+    // Context switch: running threads that exceed their quantum
+    threads.forEach(t => {
+      t.timer -= dt * speed;
+      if (t.timer <= 0) {
+        if (t.state === 'running') {
+          // Quantum expired — context switch
+          contextSwitches++;
+          recentCS.push(performance.now());
+          t.state = Math.random() < 0.4 ? 'blocked' : 'sleeping';
+          t.timer = rand(30, 80) / speed;
+          addLog('java-log', C.orange, `T${t.id} quantum expired → context switch #${contextSwitches}`);
+        } else if (t.state === 'blocked') {
+          t.state = 'sleeping';
+          t.timer = rand(5, 20) / speed;
+          completedCount++;
+          recentComp.push(performance.now());
+        } else if (t.state === 'sleeping') {
+          if (runningThreads.length < cpuSlots) {
+            t.state = 'running';
+            t.timer = rand(15, 35) / speed;
+          } else {
+            t.timer = rand(5, 15) / speed;
+          }
+        }
+      }
+    });
+
+    recentComp = recentComp.filter(x => performance.now() - x < 2000);
+    recentCS = recentCS.filter(x => performance.now() - x < 1000);
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#0f1117';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = C.java;
+    ctx.font = 'bold 13px monospace';
+    ctx.fillText('Java — OS Thread per Worker (1:1 mapping)', 18, 22);
+
+    const totalMem = threads.reduce((s, t) => s + t.stackMB, 0);
+
+    // Draw threads as tall stack rectangles
+    threads.forEach(t => {
+      const color = t.state === 'running' ? C.java : t.state === 'blocked' ? C.blue : C.muted;
+      // Stack body
+      ctx.fillStyle = color + (t.state === 'sleeping' ? '44' : 'cc');
+      ctx.beginPath();
+      ctx.roundRect(t.x, t.y, t.tw, t.th, 2);
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = t.state === 'running' ? 1.5 : 0.5;
+      ctx.stroke();
+
+      // Stack fill level (shows 1MB reserved)
+      if (t.state === 'running') {
+        ctx.shadowColor = C.java;
+        ctx.shadowBlur = 6;
+        ctx.fillStyle = C.java + '88';
+        ctx.beginPath();
+        ctx.roundRect(t.x + 1, t.y + t.th * 0.7, t.tw - 2, t.th * 0.3 - 1, 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+
+      // Thread ID (only if big enough)
+      if (t.tw >= 20) {
+        ctx.fillStyle = t.state === 'sleeping' ? C.muted : '#000';
+        ctx.font = `bold ${Math.min(8, t.tw / 3)}px monospace`;
+        ctx.textAlign = 'center';
+        ctx.fillText(t.id, t.x + t.tw / 2, t.y + t.th / 2 + 3);
+        ctx.textAlign = 'left';
+      }
+    });
+
+    // Right panel: context switch diagram
+    const PX = W - 190, PY = 50;
+    ctx.fillStyle = C.muted;
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText('Context Switch Cost', PX, PY);
+
+    const csSteps = [
+      { label: 'Save registers', color: C.orange, sub: '~100–200 CPU regs' },
+      { label: 'Flush TLB', color: C.red, sub: 'virtual→phys cache' },
+      { label: 'Load new stack', color: C.java, sub: '1MB per thread' },
+      { label: 'Cache miss', color: C.blue, sub: "cold working set" },
+    ];
+    csSteps.forEach((s, i) => {
+      const sy = PY + 18 + i * 44;
+      ctx.fillStyle = s.color + '33';
+      ctx.beginPath();
+      ctx.roundRect(PX, sy, 170, 34, 5);
+      ctx.fill();
+      ctx.fillStyle = s.color;
+      ctx.font = 'bold 10px monospace';
+      ctx.fillText(s.label, PX + 8, sy + 13);
+      ctx.fillStyle = C.muted;
+      ctx.font = '9px monospace';
+      ctx.fillText(s.sub, PX + 8, sy + 26);
+      if (i < csSteps.length - 1) {
+        ctx.fillStyle = C.muted;
+        ctx.font = '14px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('↓', PX + 85, sy + 42);
+        ctx.textAlign = 'left';
+      }
+    });
+
+    // Memory comparison
+    const MX = PX, MY = PY + 240;
+    ctx.fillStyle = C.muted;
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText('Memory: 100 workers', MX, MY);
+
+    ctx.fillStyle = C.java + '33';
+    ctx.beginPath();
+    ctx.roundRect(MX, MY + 12, 160, 22, 4);
+    ctx.fill();
+    ctx.fillStyle = C.java;
+    ctx.font = '10px monospace';
+    ctx.fillText(`Java: 100 × 1MB = 100MB stack`, MX + 4, MY + 27);
+
+    ctx.fillStyle = C.go + '33';
+    ctx.beginPath();
+    ctx.roundRect(MX, MY + 40, 30, 22, 4);
+    ctx.fill();
+    ctx.fillStyle = C.go;
+    ctx.font = '10px monospace';
+    ctx.fillText(`Go: 100 × 2KB = 200KB`, MX + 4, MY + 55);
+
+    ctx.fillStyle = C.muted;
+    ctx.font = '9px monospace';
+    ctx.fillText('500× less memory', MX, MY + 74);
+
+    // Stats
+    const runCount = threads.filter(t => t.state === 'running').length;
+    document.getElementById('java-stat-threads').textContent = threads.length;
+    document.getElementById('java-stat-mem').textContent = totalMem + 'MB';
+    document.getElementById('java-stat-pps').textContent = Math.round(recentComp.length / 2);
+    document.getElementById('java-stat-ctx').textContent = Math.round(recentCS.length);
+  }
+
+  function addThreads() {
+    targetCount = Math.min(targetCount + 50, 200);
+    while (threads.length < targetCount) threads.push(makeThread(threads.length));
+    layoutThreads();
+    addLog('java-log', C.java, `Added threads → ${threads.length} total (${threads.length}MB stack reserved)`);
+  }
+
+  function loop(ts) {
+    if (!running) return;
+    const dt = Math.min((ts - last) / 16.67, 3);
+    last = ts;
+    tick(dt);
+    draw();
+    raf = requestAnimationFrame(loop);
+  }
+
+  function toggle() {
+    running = !running;
+    if (running) { last = performance.now(); raf = requestAnimationFrame(loop); }
+  }
+  function reset() {
+    running = false; cancelAnimationFrame(raf);
+    targetCount = 20; initThreads(20); draw();
+  }
+
+  initThreads(20);
+  draw();
+  return { toggle, reset, addThreads, get speed() { return speed; }, set speed(v) { speed = v; } };
+})();
+</script>
+</body>
+</html>
